@@ -3,8 +3,11 @@ const amqp = require('amqplib');
 const { writeLog } = require('../shared/logger');
 const { isValid, createTuition } = require('./database');
 
-const RABBITMQ_URL = 'amqp://localhost:5672';
-const QUEUE = 'tuition_queue';
+const RABBITMQ_URL = process.env.AMQP_URL || 'amqp://localhost:5672';
+const QUEUE = process.env.TUITION_QUEUE || 'tuition.create';
+
+// Thời gian xử lý, mặc định 2 giây
+const PROCESS_DELAY_MS = Number(process.env.PROCESS_DELAY_MS || 2000);
 
 async function startConsumer() {
     // Kết nối RabbitMQ
@@ -21,6 +24,7 @@ async function startConsumer() {
 
     console.log('Finance Consumer đang hoạt động...');
     console.log('Đang lắng nghe queue:', QUEUE);
+    console.log('Thời gian xử lý:', PROCESS_DELAY_MS, 'ms');
 
     await channel.consume(QUEUE, async (msg) => {
         if (!msg) return;
@@ -44,6 +48,12 @@ async function startConsumer() {
 
         const { requestId } = data;
 
+        // Kiểm tra thông điệp được gửi lại
+        console.log(
+            'Request ID:', requestId,
+            '| Redelivered:', msg.fields.redelivered
+        );
+
         try {
             // Ghi log thời điểm tiếp nhận
             writeLog(
@@ -55,9 +65,9 @@ async function startConsumer() {
                 'Đã nhận thông điệp từ RabbitMQ'
             );
 
-            // Giả lập thời gian xử lý 2 giây
+            // Giả lập thời gian xử lý
             await new Promise(resolve =>
-                setTimeout(resolve, 2000)
+                setTimeout(resolve, PROCESS_DELAY_MS)
             );
 
             // Tạo học phí và kiểm tra trùng lặp
@@ -85,6 +95,8 @@ async function startConsumer() {
 
             // Xác nhận sau khi xử lý thành công
             channel.ack(msg);
+
+            console.log('ACK thành công:', requestId);
 
         } catch (error) {
             console.error('Lỗi xử lý:', error.message);

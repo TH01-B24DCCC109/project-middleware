@@ -2,8 +2,8 @@
 const amqp = require('amqplib');
 const { writeLog } = require('../shared/logger');
 
-const RABBITMQ_URL = 'amqp://localhost:5672';
-const QUEUE = 'tuition_queue';
+const RABBITMQ_URL = process.env.AMQP_URL || 'amqp://localhost:5672';
+const QUEUE = process.env.TUITION_QUEUE || 'tuition.create';
 
 async function sendMessage() {
     const connection = await amqp.connect(RABBITMQ_URL);
@@ -20,10 +20,12 @@ async function sendMessage() {
         const data = {
             requestId: process.argv[2] || `REQ-${Date.now()}`,
             studentId: 'SV001',
-            amount: 5000000
+            term: '2026-2027-1',
+            amount: 5000000,
+            description: 'Học phí học kỳ 1'
         };
 
-        // Ghi log thời điểm gửi trước khi truyền thông điệp
+        // Ghi log trước khi gửi
         writeLog(
             'Academic-Test',
             'ASYNC',
@@ -40,7 +42,8 @@ async function sendMessage() {
             {
                 persistent: true,
                 contentType: 'application/json',
-                messageId: data.requestId
+                messageId: data.requestId,
+                type: 'tuition.create'
             }
         );
 
@@ -48,6 +51,7 @@ async function sendMessage() {
         await channel.waitForConfirms();
 
         console.log('RabbitMQ đã xác nhận tiếp nhận thông điệp');
+        console.log('Queue:', QUEUE);
         console.log('Gửi thông điệp thành công:', data);
 
         await channel.close();
